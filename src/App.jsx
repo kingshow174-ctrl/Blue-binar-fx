@@ -9,6 +9,7 @@ import Scanner from './Scanner.jsx'
 import RiseFall from './RiseFall.jsx'
 import OverUnder from './OverUnder.jsx'
 import MatchScan from './MatchScan.jsx'
+import MatchBox from './MatchBox.jsx'
 import { bus } from './bus.js'
 import HistoryTab from './HistoryTab.jsx'
 
@@ -839,6 +840,7 @@ let rxAt = Date.now()
           <button className={tab === 'rf' ? 'on' : ''} onClick={() => setTab('rf')}>Rise/Fall</button>
           <button className={tab === 'ou' ? 'on' : ''} onClick={() => setTab('ou')}>Over &amp; Under</button>
           <button className={tab === 'ms' ? 'on' : ''} onClick={() => setTab('ms')}>Matches Scan</button>
+          <button className={tab === 'mb' ? 'on' : ''} onClick={() => setTab('mb')}>Match Box</button>
         </div>
       </div>
 
@@ -1051,6 +1053,18 @@ let rxAt = Date.now()
       <div className="multiwrap" style={{ display: tab === 'ms' ? 'grid' : 'none' }}>
         <MatchScan
           active={tab === 'ms'}
+          tradeOn={tradeOn}
+          send={trdSend}
+          cur={cur}
+          demo={acct ? acct.demo : true}
+          addHist={(e) => setHist((h) => [e, ...h].slice(0, 500))}
+          updHist={(id, p) => setHist((h) => h.map((x) => (String(x.id) === String(id) ? { ...x, ...p } : x)))}
+        />
+      </div>
+
+      <div className="multiwrap" style={{ display: tab === 'mb' ? 'grid' : 'none' }}>
+        <MatchBox
+          active={tab === 'mb'}
           tradeOn={tradeOn}
           send={trdSend}
           cur={cur}
