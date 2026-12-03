@@ -10,7 +10,7 @@ const SYMN = Object.fromEntries(SYMS)
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 const DEF = {
   syms: ['R_10', 'R_25', 'R_50', 'R_75', 'R_100'], auto: true, msym: 'R_100', digit: 5, win: 100, box: 10, dur: 1,
-  stake: 1, mult: 5, rtrades: 5, rwin: true, sl: 50, tp: 0, maxT: 0, maxL: 0, instant: true,
+  stake: 1, mult: 5, rtrades: 5, rwin: true, sl: 50, tp: 0, maxT: 0, maxL: 0, instant: true, kind: 'differ',
 }
 const loadCfg = () => {
   try {
@@ -118,7 +118,8 @@ export default function MatchBox({ active, tradeOn, send, cur, demo, addHist, up
   // ---------- stake: normal, or times 5 for a few trades after a loss ----------
   const baseStake = () => Math.max(0.35, Math.round((+cfgRef.current.stake || 0.35) * 100) / 100)
   const curStake = () => (recRef.current.on ? Math.max(0.35, Math.round(baseStake() * (+cfgRef.current.mult || 1) * 100) / 100) : baseStake())
-  const keyOf = (sym, x, stake) => [sym, x, +cfgRef.current.dur || 1, stake, curRef.current].join('|')
+  const kindOf = () => (cfgRef.current.kind === 'match' ? { type: 'DIGITMATCH', word: 'Matches' } : { type: 'DIGITDIFF', word: 'Differs' })
+  const keyOf = (sym, x, stake) => [kindOf().type, sym, x, +cfgRef.current.dur || 1, stake, curRef.current].join('|')
   const botOpen = () => Object.keys(openMap.current).length + pend.current.size
   const slots = () => botOpen() + holds.current
   const forget = (id) => { if (id) sendRef.current({ forget: id }) }
@@ -143,7 +144,7 @@ export default function MatchBox({ active, tradeOn, send, cur, demo, addHist, up
     armReq.current[rid] = { sym, key }
     armLatest.current[sym] = rid
     sendRef.current({
-      proposal: 1, subscribe: 1, req_id: rid, amount: stake, basis: 'stake', contract_type: 'DIGITMATCH',
+      proposal: 1, subscribe: 1, req_id: rid, amount: stake, basis: 'stake', contract_type: kindOf().type,
       currency: curRef.current || 'USD', duration: +cfgRef.current.dur || 1, duration_unit: 't',
       underlying_symbol: sym, barrier: String(x),
     })
@@ -182,7 +183,7 @@ export default function MatchBox({ active, tradeOn, send, cur, demo, addHist, up
     reqs.current[rid] = { kind: 'proposal', meta, retried, t: Date.now() }
     pend.current.add(rid)
     sendRef.current({
-      proposal: 1, subscribe: 1, req_id: rid, amount: meta.stake, basis: 'stake', contract_type: 'DIGITMATCH',
+      proposal: 1, subscribe: 1, req_id: rid, amount: meta.stake, basis: 'stake', contract_type: meta.type,
       currency: curRef.current || 'USD', duration: meta.dur, duration_unit: 't',
       underlying_symbol: meta.sym, barrier: String(meta.x),
     })
@@ -199,7 +200,7 @@ export default function MatchBox({ active, tradeOn, send, cur, demo, addHist, up
       return false
     }
     const meta = {
-      sym, x, stake, dur: +c.dur || 1, rec: recRef.current.on, t0: Date.now(),
+      sym, x, stake, type: kindOf().type, word: kindOf().word, dur: +c.dur || 1, rec: recRef.current.on, t0: Date.now(),
       trig: (digs.current[sym] || []).slice(-4).join(''),
     }
     const a = armP.current[sym]
@@ -254,7 +255,7 @@ export default function MatchBox({ active, tradeOn, send, cur, demo, addHist, up
     else disarm(sym)
     if (a[a.length - BOX] === x) {
       if (fire(sym, x)) {
-        addLog('🎯 ' + SYMN[sym] + ': M reached box ' + BOX + ', Matches ' + x + ' bought')
+        addLog('🎯 ' + SYMN[sym] + ': M reached box ' + BOX + ', ' + kindOf().word + ' ' + x + ' bought')
         disarm(sym)
       }
     }
@@ -293,7 +294,7 @@ export default function MatchBox({ active, tradeOn, send, cur, demo, addHist, up
     }))
     const ret = profit >= 0 && Number.isFinite(o.cost) ? o.cost + profit : 0
     addLog(
-      (profit >= 0 ? '✅ ' : '❌ ') + SYMN[o.meta.sym] + ' Matches ' + o.meta.x + ' · stake ' + o.meta.stake + (o.meta.trig ? ' · digits ' + o.meta.trig : '') +
+      (profit >= 0 ? '✅ ' : '❌ ') + SYMN[o.meta.sym] + ' ' + (o.meta.word || 'Matches') + ' ' + o.meta.x + ' · stake ' + o.meta.stake + (o.meta.trig ? ' · digits ' + o.meta.trig : '') +
       (ex == null || Number.isNaN(ex) ? '' : ' · exit ' + ex) + (o.lat != null ? ' · ' + o.lat + 'ms' : '') + ' · ' + (profit >= 0 ? '+' : '') + profit.toFixed(2) +
       (ret > 0 ? ' · total return ' + ret.toFixed(2) : '') + note
     )
@@ -315,7 +316,7 @@ export default function MatchBox({ active, tradeOn, send, cur, demo, addHist, up
     if (o.seen === 0 && Number(ep) - o.pt > 6) { o.noProv = true; return }
     o.seen += 1
     if (o.seen < (o.meta.dur || 1)) return
-    const win = d === o.meta.x
+    const win = o.meta.type === 'DIGITDIFF' ? d !== o.meta.x : d === o.meta.x
     finish({ contract_id: id, profit: win ? o.payout - o.cost : -o.cost, exit_digit: d }, o, true)
   }
   const settleByTick = (sym, ep, d) => {
@@ -444,7 +445,7 @@ export default function MatchBox({ active, tradeOn, send, cur, demo, addHist, up
         }
         sendRef.current({ proposal_open_contract: 1, contract_id: id, subscribe: 1, req_id: ++seq.current })
         helpers.current.addHist({
-          id, t: Date.now(), symbol: r.meta.sym, type: 'DIGITMATCH', barrier: r.meta.x, stake: Number(m.buy.buy_price), status: 'open',
+          id, t: Date.now(), symbol: r.meta.sym, type: r.meta.type || 'DIGITMATCH', barrier: r.meta.x, stake: Number(m.buy.buy_price), status: 'open',
         })
         forget(r.subId)
         replayTicks(String(id))
@@ -765,6 +766,12 @@ export default function MatchBox({ active, tradeOn, send, cur, demo, addHist, up
           ))}
         </div>
         <div className="ou-grid">
+          <label>Trade
+            <select disabled={running} value={cfg.kind === 'match' ? 'match' : 'differ'} onChange={(e) => setC({ kind: e.target.value })}>
+              <option value="differ">Differs (wins when the next digit is different)</option>
+              <option value="match">Matches (wins when the next digit is the same)</option>
+            </select>
+          </label>
           <label>Pick the market automatically
             <select disabled={running} value={cfg.auto ? 'on' : 'off'} onChange={(e) => setC({ auto: e.target.value === 'on' })}>
               <option value="on">On: lowest digit percentage</option>
@@ -796,7 +803,7 @@ export default function MatchBox({ active, tradeOn, send, cur, demo, addHist, up
         <div className="ou-how">
           <b>How it trades</b>
           <span>Each tick a box is added at the top-left of the grid and the older ones move along. An M is a tick with the digit the bot trades.</span>
-          <span>When an M reaches box {BOX} the bot buys <em>Matches</em> on that digit. It then waits for the result before it looks for another market or another entry.</span>
+          <span>When an M reaches box {BOX} the bot buys <em>{kindOf().word}</em> on that digit. It then waits for the result before it looks for another market or another entry.</span>
           <span>After a loss the stake is multiplied by {+cfg.mult || 1} for the next {Math.max(1, Math.round(+cfg.rtrades || 1))} trades{cfg.rwin !== false ? ' (or until one wins)' : ''}, then it goes back to the normal stake.</span>
         </div>
       </section>
