@@ -10,6 +10,7 @@ import RiseFall from './RiseFall.jsx'
 import OverUnder from './OverUnder.jsx'
 import MatchScan from './MatchScan.jsx'
 import MatchBox from './MatchBox.jsx'
+import BoxGate from './BoxGate.jsx'
 import { bus } from './bus.js'
 import HistoryTab from './HistoryTab.jsx'
 
@@ -1063,15 +1064,17 @@ let rxAt = Date.now()
       </div>
 
       <div className="multiwrap" style={{ display: tab === 'mb' ? 'grid' : 'none' }}>
-        <MatchBox
-          active={tab === 'mb'}
-          tradeOn={tradeOn}
-          send={trdSend}
-          cur={cur}
-          demo={acct ? acct.demo : true}
-          addHist={(e) => setHist((h) => [e, ...h].slice(0, 500))}
-          updHist={(id, p) => setHist((h) => h.map((x) => (String(x.id) === String(id) ? { ...x, ...p } : x)))}
-        />
+        <BoxGate token={token} active={tab === 'mb'}>
+          <MatchBox
+            active={tab === 'mb'}
+            tradeOn={tradeOn}
+            send={trdSend}
+            cur={cur}
+            demo={acct ? acct.demo : true}
+            addHist={(e) => setHist((h) => [e, ...h].slice(0, 500))}
+            updHist={(id, p) => setHist((h) => h.map((x) => (String(x.id) === String(id) ? { ...x, ...p } : x)))}
+          />
+        </BoxGate>
       </div>
 
       <div className="multiwrap" style={{ display: tab === 'scanner' ? 'grid' : 'none' }}>
