@@ -18,14 +18,18 @@ export default function BoxGate({ token, active, children }) {
     if (!quiet) setBusy(true)
     try {
       const r = await fetch('/api/access', { headers: hdr() })
-      const j = await r.json()
+      let j = null
+      try { j = await r.json() } catch (e) { j = null }
       if (!alive.current) return null
-      if (!r.ok) { setMsg(j.error || 'Could not check your access'); return null }
+      if (!r.ok || !j || typeof j.ok !== 'boolean') {
+        if (!quiet) setMsg(j && j.error ? j.error : 'The access check is not working on the server (HTTP ' + r.status + '). Open /api/access on your site to see why.')
+        return null
+      }
       setInfo(j)
       if (j.ok) { setMsg(''); setPaying(false) }
       return j
     } catch (e) {
-      if (alive.current && !quiet) setMsg('No connection, try again')
+      if (alive.current && !quiet) setMsg('No internet connection, try again')
       return null
     } finally {
       if (alive.current && !quiet) setBusy(false)
@@ -59,8 +63,9 @@ export default function BoxGate({ token, active, children }) {
     setPaying(true)
     try {
       const r = await fetch('/api/mpesa-stk', { method: 'POST', headers: { ...hdr(), 'Content-Type': 'application/json' }, body: JSON.stringify({ phone }) })
-      const j = await r.json()
-      if (!r.ok || !j.ok) { setMsg(j.error || 'Could not start the payment'); setPaying(false); return }
+      let j = null
+      try { j = await r.json() } catch (e) { j = null }
+      if (!r.ok || !j || !j.ok) { setMsg(j && j.error ? j.error : 'The payment service is not working on the server (HTTP ' + r.status + '). Open /api/mpesa-stk on your site to see why.'); setPaying(false); return }
       try { localStorage.bbfx_phone = phone } catch (e) { /* ignore */ }
       if (j.access) { await check(); return }
       setMsg(j.message || 'Check your phone and enter your M-Pesa PIN')
@@ -88,7 +93,10 @@ export default function BoxGate({ token, active, children }) {
         {!token ? (
           <div className="ou-note">Log in with Deriv first. Your Deriv account is how we check your access.</div>
         ) : !info ? (
-          <div className="ou-note">{busy ? 'Checking your access…' : msg || 'Checking your access…'}</div>
+          <>
+            <div className="ou-note">{busy ? 'Checking your access…' : msg || 'Checking your access…'}</div>
+            {!busy && msg && <button className="ou-chip2" onClick={() => check()}>Try again</button>}
+          </>
         ) : (
           <>
             <div className="gate-price"><b>KES {info.price}</b><span>for {info.days} days of Match Box</span></div>
