@@ -74,6 +74,20 @@ http.createServer(async (req, res) => {
       return pass(res, await fetch(`${API}/trading/v1/options/accounts/${m[1]}/otp`, { method: 'POST', headers: h }))
     }
 
+    // Match Box lock: the same handlers that are in the api/ folder
+    const BOX = { '/api/access': 'access', '/api/mpesa-stk': 'mpesa-stk', '/api/mpesa-callback': 'mpesa-callback', '/api/free-pass': 'free-pass' }
+    if (BOX[url.pathname]) {
+      const mod = await import('./api/' + BOX[url.pathname] + '.js')
+      let body = {}
+      if (req.method === 'POST') {
+        const raw = await readBody(req)
+        try { body = raw ? JSON.parse(raw) : {} } catch (e) { body = raw }
+      }
+      res.status = (c) => { res.statusCode = c; return res }
+      res.json = (o) => { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(o)); return res }
+      return await mod.default({ method: req.method, headers: req.headers, body, query: Object.fromEntries(url.searchParams) }, res)
+    }
+
     const dist = path.resolve('dist')
     let file = path.join(dist, url.pathname === '/' ? 'index.html' : url.pathname)
     if (!file.startsWith(dist) || !fs.existsSync(file) || fs.statSync(file).isDirectory())
